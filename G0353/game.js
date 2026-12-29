@@ -70,6 +70,10 @@
     return LEVELS[levelNum].cues.reduce((sum, lanes) => sum + lanes.length, 0);
   }
 
+  const prefersReducedMotion =
+    typeof window.matchMedia === "function" &&
+    window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
   let audioCtx = null;
   let rafId = null;
   let lastTime = 0;
@@ -116,6 +120,8 @@
     feedbackText: "",
     feedbackColor: "#38bdf8",
     feedbackTimer: 0,
+    successOutlineTimer: 0,
+    invalidCueTimer: 0,
     pulse: 0
   };
 
@@ -177,6 +183,8 @@
     state.feedbackText = state.level === 2 ? "LEVEL 2!" : "GO!";
     state.feedbackColor = "#38bdf8";
     state.feedbackTimer = 0.6;
+    state.successOutlineTimer = 0;
+    state.invalidCueTimer = 0;
     state.pulse = 1;
     heldKeys.clear();
     nextBtn.classList.add("hidden");
@@ -223,6 +231,11 @@
 
   function selectLane(lane) {
     const clamped = Math.max(0, Math.min(LANE_COUNT - 1, lane));
+    if (clamped === state.playerLane && lane !== state.playerLane) {
+      state.invalidCueTimer = 0.25;
+      playTone(130, 0.08, "sawtooth", 0.08);
+      return;
+    }
     if (clamped !== state.playerLane) {
       state.playerLane = clamped;
       state.targetLane = clamped;
@@ -245,13 +258,24 @@
   }
 
   function update(dt) {
-    // Smoothly glide player X toward target lane center
+    // Smoothly glide player X toward target lane center (snap if reduced motion)
     const targetX = state.targetLane * LANE_WIDTH + LANE_WIDTH / 2;
-    state.playerX += (targetX - state.playerX) * Math.min(1, dt * 18);
-    state.pulse = Math.max(0, state.pulse - dt * 3.5);
+    if (prefersReducedMotion) {
+      state.playerX = targetX;
+      state.pulse = 0;
+    } else {
+      state.playerX += (targetX - state.playerX) * Math.min(1, dt * 18);
+      state.pulse = Math.max(0, state.pulse - dt * 3.5);
+    }
 
     if (state.feedbackTimer > 0) {
       state.feedbackTimer = Math.max(0, state.feedbackTimer - dt);
+    }
+    if (state.successOutlineTimer > 0) {
+      state.successOutlineTimer = Math.max(0, state.successOutlineTimer - dt);
+    }
+    if (state.invalidCueTimer > 0) {
+      state.invalidCueTimer = Math.max(0, state.invalidCueTimer - dt);
     }
 
     if (!state.running || state.paused || state.completed) return;
@@ -315,6 +339,7 @@
           state.combo += 1;
           state.score += 100 + state.combo * 10;
           state.firstHintCleared = true;
+          state.successOutlineTimer = 0.28;
           if (state.lanePads[note.lane]) {
             state.lanePads[note.lane].state = "completed";
           }
@@ -484,8 +509,11 @@
       ctx.stroke();
     }
 
-    // 4. High-contrast player marker
-    const px = state.playerX;
+    // 4. High-contrast player marker with success outline & invalid-action cue
+    const shakeX = !prefersReducedMotion && state.invalidCueTimer > 0
+      ? Math.sin(state.invalidCueTimer * 60) * 5
+      : 0;
+    const px = state.playerX + shakeX;
     ctx.fillStyle = "#eef3ff";
     ctx.beginPath();
     ctx.moveTo(px, HIT_Y - 22);
@@ -493,6 +521,16 @@
     ctx.lineTo(px - 24, HIT_Y + 18);
     ctx.closePath();
     ctx.fill();
+
+    if (state.successOutlineTimer > 0) {
+      ctx.strokeStyle = "#22c55e";
+      ctx.lineWidth = 3.5;
+      ctx.stroke();
+    } else if (state.invalidCueTimer > 0) {
+      ctx.strokeStyle = "#ef4444";
+      ctx.lineWidth = 3.5;
+      ctx.stroke();
+    }
 
     // 5. Short hint for first interaction (removed after success)
     if (state.running && !state.firstHintCleared) {
