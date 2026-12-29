@@ -55,10 +55,15 @@
     const cfg = LEVELS[levelNum];
     const beatSec = 60 / cfg.bpm;
     return cfg.cues.map((lanes, index) => ({
+      id: index,
       time: (index + 1) * beatSec,
       lanes,
       spawned: false
     }));
+  }
+
+  function getTotalTargets(levelNum) {
+    return LEVELS[levelNum].cues.reduce((sum, lanes) => sum + lanes.length, 0);
   }
 
   let audioCtx = null;
@@ -176,8 +181,8 @@
 
   function updateHud() {
     if (state.completed) return;
-    const totalCues = LEVELS[state.level].cues.length;
-    progressEl.textContent = `${state.hits}/${totalCues}`;
+    const totalTargets = getTotalTargets(state.level);
+    progressEl.textContent = `${state.hits}/${totalTargets}`;
     scoreEl.textContent = String(state.score);
     timeEl.textContent = `${state.elapsedTime.toFixed(1)}s`;
   }
@@ -197,9 +202,10 @@
     overlay.classList.remove("hidden");
   }
 
-  function spawnNote(lanes) {
+  function spawnNote(lanes, cueId) {
     for (const lane of lanes) {
       state.notes.push({
+        cueId,
         lane,
         y: -24,
         hit: false,
@@ -252,7 +258,7 @@
     for (const cue of state.cueQueue) {
       if (!cue.spawned && state.elapsedTime >= cue.time) {
         cue.spawned = true;
-        spawnNote(cue.lanes);
+        spawnNote(cue.lanes, cue.id);
       }
     }
 
@@ -337,9 +343,16 @@
       }
     }
 
-    const totalCues = LEVELS[state.level].cues.length;
-    if (state.totalNotes >= totalCues && state.notes.length === 0) {
-      endLevel(true, `Hit ${state.hits}/${totalCues} cues in ${state.elapsedTime.toFixed(1)}s! Score: ${state.score}`);
+    const totalTargets = getTotalTargets(state.level);
+    if (state.totalNotes >= totalTargets && state.notes.length === 0) {
+      const minHitsToClear = state.level === 2 ? totalTargets - 2 : 5;
+      const won = state.hits >= minHitsToClear;
+      endLevel(
+        won,
+        won
+          ? `Hit ${state.hits}/${totalTargets} targets in ${state.elapsedTime.toFixed(1)}s! Score: ${state.score}`
+          : `Satisfied only ${state.hits}/${totalTargets} targets. Both dual targets are required!`
+      );
     }
   }
 
@@ -432,7 +445,28 @@
       ctx.restore();
     }
 
-    // 3. High-contrast musical cue notes
+    // 3. High-contrast musical cue notes + dual-target overlap window
+    const cueGroups = new Map();
+    for (const note of state.notes) {
+      if (!cueGroups.has(note.cueId)) cueGroups.set(note.cueId, []);
+      cueGroups.get(note.cueId).push(note);
+    }
+    for (const group of cueGroups.values()) {
+      if (group.length === 2) {
+        const x1 = group[0].lane * LANE_WIDTH + LANE_WIDTH / 2;
+        const x2 = group[1].lane * LANE_WIDTH + LANE_WIDTH / 2;
+        ctx.save();
+        ctx.strokeStyle = "rgba(251, 191, 36, 0.55)";
+        ctx.lineWidth = 4;
+        ctx.setLineDash([8, 6]);
+        ctx.beginPath();
+        ctx.moveTo(x1, group[0].y);
+        ctx.lineTo(x2, group[1].y);
+        ctx.stroke();
+        ctx.restore();
+      }
+    }
+
     for (const note of state.notes) {
       const cx = note.lane * LANE_WIDTH + LANE_WIDTH / 2;
       const color = LANE_COLORS[note.lane];
