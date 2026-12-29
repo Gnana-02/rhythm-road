@@ -5,6 +5,7 @@
   const startBtn = document.getElementById("startBtn");
   const nextBtn = document.getElementById("nextBtn");
   const retryBtn = document.getElementById("retryBtn");
+  const muteBtn = document.getElementById("muteBtn");
   const overlay = document.getElementById("overlay");
   const overlayTitle = document.getElementById("overlayTitle");
   const overlayText = document.getElementById("overlayText");
@@ -100,6 +101,7 @@
     level: 1,
     running: false,
     paused: false,
+    muted: false,
     completed: false,
     elapsedTime: 0,
     playerLane: 1,
@@ -138,7 +140,7 @@
   }
 
   function playTone(freq, duration = 0.12, type = "triangle", gainValue = 0.14) {
-    if (!audioCtx) return;
+    if (!audioCtx || state.muted) return;
     const now = audioCtx.currentTime;
     const osc = audioCtx.createOscillator();
     const gain = audioCtx.createGain();
@@ -154,10 +156,21 @@
     osc.stop(now + duration);
   }
 
-  function playBeatCue(lane) {
-    // Low kick on every beat + pitched cue for the upcoming lane
-    playTone(95, 0.09, "sine", 0.18);
-    playTone(SCALE_FREQS[lane], 0.16, "triangle", 0.1);
+  function playCompletionCue(won) {
+    if (!audioCtx || state.muted) return;
+    if (won) {
+      playTone(523.25, 0.12, "triangle", 0.14);
+      setTimeout(() => playTone(659.25, 0.12, "triangle", 0.14), 90);
+      setTimeout(() => playTone(783.99, 0.2, "triangle", 0.16), 180);
+    } else {
+      playTone(220, 0.14, "sawtooth", 0.1);
+      setTimeout(() => playTone(165, 0.22, "sawtooth", 0.1), 120);
+    }
+  }
+
+  function toggleMute() {
+    state.muted = !state.muted;
+    muteBtn.textContent = state.muted ? "UNMUTE" : "MUTE";
   }
 
   function resetGame() {
@@ -199,11 +212,18 @@
     timeEl.textContent = `${state.elapsedTime.toFixed(1)}s`;
   }
 
+  function playBeatCue(lane) {
+    // Low kick on every beat + pitched cue for the upcoming lane
+    playTone(95, 0.09, "sine", 0.18);
+    playTone(SCALE_FREQS[lane], 0.16, "triangle", 0.1);
+  }
+
   function endLevel(won, reason) {
     if (state.completed) return;
     updateHud();
     state.completed = true;
     state.running = false;
+    playCompletionCue(won);
     overlayTitle.textContent = won ? `LEVEL ${state.level} COMPLETE!` : `LEVEL ${state.level} FAILED`;
     overlayText.textContent = reason;
     startBtn.textContent = won ? "PLAY AGAIN" : "RETRY";
@@ -590,6 +610,7 @@
     resetGame();
     overlay.classList.add("hidden");
   });
+  muteBtn.addEventListener("click", toggleMute);
 
   canvas.addEventListener("pointerdown", (event) => {
     if (!state.running || state.paused) return;
@@ -605,6 +626,10 @@
 
     if (key === "p" && state.running) {
       state.paused = !state.paused;
+      return;
+    }
+    if (key === "m") {
+      toggleMute();
       return;
     }
     if (key === "r" && (state.running || state.completed)) {
