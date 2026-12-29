@@ -27,6 +27,8 @@
       noteSpeed: 290,
       maxMisses: 3,
       showHint: true,
+      precisionWindowPx: 26,
+      enforceDynamicHazards: false,
       cues: [[2], [1], [0], [2], [3], [2], [1], [0]],
       obstacles: () => [
         { lane: 1, x: 1 * LANE_WIDTH + LANE_WIDTH / 2, y: 260, vx: 0, active: true },
@@ -39,6 +41,8 @@
       noteSpeed: 340,
       maxMisses: 3,
       showHint: false,
+      precisionWindowPx: 14,
+      enforceDynamicHazards: true,
       cues: [[0, 2], [1, 3], [0, 3], [1, 2], [0, 2], [2, 3], [1, 3], [0, 1]],
       obstacles: () => [
         { lane: 1, x: 1 * LANE_WIDTH + LANE_WIDTH / 2, y: 210, vx: 130, active: true },
@@ -273,7 +277,9 @@
       bottom: HIT_Y + 18
     };
 
-    const noteSpeed = LEVELS[state.level].noteSpeed;
+    const levelCfg = LEVELS[state.level];
+    const noteSpeed = levelCfg.noteSpeed;
+    const halfWindow = levelCfg.precisionWindowPx;
     for (let i = state.notes.length - 1; i >= 0; i -= 1) {
       const note = state.notes[i];
       note.y += noteSpeed * dt;
@@ -282,12 +288,16 @@
       const noteBounds = {
         left: cx - 32,
         right: cx + 32,
-        top: note.y - 14,
-        bottom: note.y + 14
+        top: note.y - halfWindow,
+        bottom: note.y + halfWindow
       };
 
+      const hazardBlockingLane = levelCfg.enforceDynamicHazards && state.obstacles.some(
+        (obs) => obs.active && Math.abs((obs.x ?? 0) - state.playerX) < 56
+      );
+
       // Sprite bounds contact + exact state check (prevents double credit)
-      if (!note.hit && !note.missed && note.lane === state.playerLane && boundsOverlap(noteBounds, playerBounds)) {
+      if (!note.hit && !note.missed && !hazardBlockingLane && note.lane === state.playerLane && boundsOverlap(noteBounds, playerBounds)) {
           note.hit = true;
           state.hits += 1;
           state.totalNotes += 1;
