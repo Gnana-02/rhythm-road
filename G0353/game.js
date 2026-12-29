@@ -1,0 +1,291 @@
+(() => {
+  const canvas = document.getElementById("gameCanvas");
+  const ctx = canvas.getContext("2d");
+
+  const startBtn = document.getElementById("startBtn");
+  const overlay = document.getElementById("overlay");
+  const overlayTitle = document.getElementById("overlayTitle");
+  const overlayText = document.getElementById("overlayText");
+
+  const scoreEl = document.getElementById("scoreValue");
+  const comboEl = document.getElementById("comboValue");
+  const accuracyEl = document.getElementById("accuracyValue");
+
+  const LANE_COUNT = 4;
+  const LANE_WIDTH = canvas.width / LANE_COUNT;
+  const HIT_Y = canvas.height - 96;
+  const BPM = 120;
+  const BEAT_SEC = 60 / BPM;
+  const NOTE_SPEED = 290; // px per second
+  const LANE_COLORS = ["#38bdf8", "#a855f7", "#22c55e", "#f59e0b"];
+  const SCALE_FREQS = [261.63, 329.63, 392.0, 523.25]; // C4, E4, G4, C5
+
+  let audioCtx = null;
+  let rafId = null;
+  let lastTime = 0;
+
+  const state = {
+    running: false,
+    playerLane: 1,
+    targetLane: 1,
+    playerX: 1 * LANE_WIDTH + LANE_WIDTH / 2,
+    score: 0,
+    combo: 0,
+    hits: 0,
+    totalNotes: 0,
+    beatTimer: 0,
+    beatIndex: 0,
+    notes: [],
+    feedbackText: "",
+    feedbackColor: "#38bdf8",
+    feedbackTimer: 0,
+    pulse: 0
+  };
+
+  function ensureAudio() {
+    if (!audioCtx) {
+      const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+      if (AudioContextClass) {
+        audioCtx = new AudioContextClass();
+      }
+    }
+    if (audioCtx && audioCtx.state === "suspended") {
+      audioCtx.resume();
+    }
+  }
+
+  function playTone(freq, duration = 0.12, type = "triangle", gainValue = 0.14) {
+    if (!audioCtx) return;
+    const now = audioCtx.currentTime;
+    const osc = audioCtx.createOscillator();
+    const gain = audioCtx.createGain();
+    osc.type = type;
+    osc.frequency.setValueAtTime(freq, now);
+
+    gain.gain.setValueAtTime(gainValue, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
+
+    osc.connect(gain);
+    gain.connect(audioCtx.destination);
+    osc.start(now);
+    osc.stop(now + duration);
+  }
+
+  function playBeatCue(lane) {
+    // Low kick on every beat + pitched cue for the upcoming lane
+    playTone(95, 0.09, "sine", 0.18);
+    playTone(SCALE_FREQS[lane], 0.16, "triangle", 0.1);
+  }
+
+  function resetGame() {
+    state.running = true;
+    state.playerLane = 1;
+    state.targetLane = 1;
+    state.playerX = state.playerLane * LANE_WIDTH + LANE_WIDTH / 2;
+    state.score = 0;
+    state.combo = 0;
+    state.hits = 0;
+    state.totalNotes = 0;
+    state.beatTimer = 0;
+    state.beatIndex = 0;
+    state.notes = [];
+    state.feedbackText = "GO!";
+    state.feedbackColor = "#38bdf8";
+    state.feedbackTimer = 0.6;
+    state.pulse = 1;
+    updateHud();
+  }
+
+  function updateHud() {
+    scoreEl.textContent = String(state.score);
+    comboEl.textContent = String(state.combo);
+    const acc = state.totalNotes === 0 ? 100 : Math.round((state.hits / state.totalNotes) * 100);
+    accuracyEl.textContent = `${acc}%`;
+  }
+
+  function spawnNote() {
+    // Pick a lane that encourages rhythmic switching
+    const pattern = [0, 1, 2, 3, 2, 1, 0, 2, 1, 3, 2, 0];
+    const lane = pattern[state.beatIndex % pattern.length];
+    state.beatIndex += 1;
+
+    state.notes.push({
+      lane,
+      y: -24,
+      hit: false,
+      missed: false
+    });
+    state.pulse = 1;
+    playBeatCue(lane);
+  }
+
+  function moveLane(delta) {
+    if (!state.running) return;
+    const next = Math.max(0, Math.min(LANE_COUNT - 1, state.playerLane + delta));
+    if (next !== state.playerLane) {
+      state.playerLane = next;
+      state.targetLane = next;
+      playTone(180 + next * 40, 0.05, "sine", 0.06);
+    }
+  }
+
+  function update(dt) {
+    // Smoothly glide player X toward target lane center
+    const targetX = state.targetLane * LANE_WIDTH + LANE_WIDTH / 2;
+    state.playerX += (targetX - state.playerX) * Math.min(1, dt * 18);
+    state.pulse = Math.max(0, state.pulse - dt * 3.5);
+
+    if (state.feedbackTimer > 0) {
+      state.feedbackTimer = Math.max(0, state.feedbackTimer - dt);
+    }
+
+    if (!state.running) return;
+
+    state.beatTimer += dt;
+    if (state.beatTimer >= BEAT_SEC) {
+      state.beatTimer -= BEAT_SEC;
+      spawnNote();
+    }
+
+    for (let i = state.notes.length - 1; i >= 0; i -= 1) {
+      const note = state.notes[i];
+      note.y += NOTE_SPEED * dt;
+
+      // Check hit when note crosses the hit zone
+      if (!note.hit && !note.missed && Math.abs(note.y - HIT_Y) <= 26) {
+        if (note.lane === state.playerLane) {
+          note.hit = true;
+          state.hits += 1;
+          state.totalNotes += 1;
+          state.combo += 1;
+          state.score += 100 + state.combo * 10;
+          state.feedbackText = state.combo >= 5 ? `GREAT x${state.combo}` : "HIT!";
+          state.feedbackColor = "#22c55e";
+          state.feedbackTimer = 0.45;
+          playTone(SCALE_FREQS[note.lane] * 1.5, 0.1, "sine", 0.12);
+          updateHud();
+        }
+      }
+
+      if (!note.hit && !note.missed && note.y > HIT_Y + 34) {
+        note.missed = true;
+        state.totalNotes += 1;
+        state.combo = 0;
+        state.feedbackText = "MISS";
+        state.feedbackColor = "#ef4444";
+        state.feedbackTimer = 0.45;
+        updateHud();
+      }
+
+      if (note.y > canvas.height + 40 || note.hit) {
+        if (note.hit || note.y > canvas.height + 40) {
+          state.notes.splice(i, 1);
+        }
+      }
+    }
+  }
+
+  function draw() {
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+    // Background road lanes
+    for (let i = 0; i < LANE_COUNT; i += 1) {
+      const x = i * LANE_WIDTH;
+      ctx.fillStyle = i % 2 === 0 ? "#0a1020" : "#0d1529";
+      ctx.fillRect(x, 0, LANE_WIDTH, canvas.height);
+
+      // Highlight active player lane
+      if (i === state.playerLane) {
+        ctx.fillStyle = "rgba(56, 189, 248, 0.08)";
+        ctx.fillRect(x, 0, LANE_WIDTH, canvas.height);
+      }
+
+      // Lane dividers
+      if (i > 0) {
+        ctx.strokeStyle = "rgba(143, 163, 200, 0.18)";
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(x, 0);
+        ctx.lineTo(x, canvas.height);
+        ctx.stroke();
+      }
+    }
+
+    // Beat-pulsed hit line
+    const pulseAlpha = 0.35 + state.pulse * 0.45;
+    ctx.strokeStyle = `rgba(56, 189, 248, ${pulseAlpha.toFixed(2)})`;
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.moveTo(0, HIT_Y);
+    ctx.lineTo(canvas.width, HIT_Y);
+    ctx.stroke();
+
+    // Notes
+    for (const note of state.notes) {
+      const cx = note.lane * LANE_WIDTH + LANE_WIDTH / 2;
+      const color = LANE_COLORS[note.lane];
+      ctx.fillStyle = color;
+      ctx.beginPath();
+      ctx.roundRect(cx - 28, note.y - 14, 56, 28, 8);
+      ctx.fill();
+
+      ctx.strokeStyle = "#ffffff";
+      ctx.lineWidth = 2;
+      ctx.stroke();
+    }
+
+    // Player marker
+    const px = state.playerX;
+    ctx.fillStyle = "#eef3ff";
+    ctx.beginPath();
+    ctx.moveTo(px, HIT_Y - 22);
+    ctx.lineTo(px + 24, HIT_Y + 18);
+    ctx.lineTo(px - 24, HIT_Y + 18);
+    ctx.closePath();
+    ctx.fill();
+
+    // Feedback text
+    if (state.feedbackTimer > 0 && state.feedbackText) {
+      ctx.save();
+      ctx.globalAlpha = Math.min(1, state.feedbackTimer * 2);
+      ctx.fillStyle = state.feedbackColor;
+      ctx.font = "bold 24px system-ui, sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText(state.feedbackText, canvas.width / 2, HIT_Y - 56);
+      ctx.restore();
+    }
+  }
+
+  function loop(timestamp) {
+    if (!lastTime) lastTime = timestamp;
+    const dt = Math.min(0.05, (timestamp - lastTime) / 1000);
+    lastTime = timestamp;
+
+    update(dt);
+    draw();
+
+    rafId = window.requestAnimationFrame(loop);
+  }
+
+  function startGame() {
+    ensureAudio();
+    resetGame();
+    overlay.classList.add("hidden");
+  }
+
+  startBtn.addEventListener("click", startGame);
+
+  window.addEventListener("keydown", (event) => {
+    const key = event.key.toLowerCase();
+    if (key === "arrowleft" || key === "a") {
+      moveLane(-1);
+    } else if (key === "arrowright" || key === "d") {
+      moveLane(1);
+    } else if (key === "r" && state.running) {
+      resetGame();
+    }
+  });
+
+  // Start the single requestAnimationFrame loop
+  rafId = window.requestAnimationFrame(loop);
+})();
