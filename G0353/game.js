@@ -8,9 +8,9 @@
   const overlayTitle = document.getElementById("overlayTitle");
   const overlayText = document.getElementById("overlayText");
 
+  const progressEl = document.getElementById("progressValue");
   const scoreEl = document.getElementById("scoreValue");
-  const comboEl = document.getElementById("comboValue");
-  const accuracyEl = document.getElementById("accuracyValue");
+  const timeEl = document.getElementById("timeValue");
 
   const LANE_COUNT = 4;
   const LANE_WIDTH = canvas.width / LANE_COUNT;
@@ -55,6 +55,7 @@
   const state = {
     running: false,
     paused: false,
+    completed: false,
     elapsedTime: 0,
     playerLane: 1,
     targetLane: 1,
@@ -118,6 +119,7 @@
   function resetGame() {
     state.running = true;
     state.paused = false;
+    state.completed = false;
     state.elapsedTime = 0;
     state.playerLane = 1;
     state.targetLane = 1;
@@ -145,10 +147,10 @@
   }
 
   function updateHud() {
+    if (state.completed) return;
+    progressEl.textContent = `${state.hits}/${LEVEL_1_PATTERN.length}`;
     scoreEl.textContent = String(state.score);
-    comboEl.textContent = String(state.combo);
-    const acc = state.totalNotes === 0 ? 100 : Math.round((state.hits / state.totalNotes) * 100);
-    accuracyEl.textContent = `${acc}%`;
+    timeEl.textContent = `${state.elapsedTime.toFixed(1)}s`;
   }
 
   function spawnNote(lane) {
@@ -195,9 +197,10 @@
       state.feedbackTimer = Math.max(0, state.feedbackTimer - dt);
     }
 
-    if (!state.running || state.paused) return;
+    if (!state.running || state.paused || state.completed) return;
 
     state.elapsedTime += dt;
+    updateHud();
 
     // Queue timed changes once: spawn each Level 1 cue when elapsedTime reaches its time
     for (const cue of state.cueQueue) {
@@ -259,6 +262,11 @@
           state.notes.splice(i, 1);
         }
       }
+    }
+
+    if (state.totalNotes >= LEVEL_1_PATTERN.length && state.notes.length === 0) {
+      updateHud();
+      state.completed = true;
     }
   }
 
