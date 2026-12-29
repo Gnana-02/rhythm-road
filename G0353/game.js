@@ -192,6 +192,7 @@
   }
 
   function endLevel(won, reason) {
+    if (state.completed) return;
     updateHud();
     state.completed = true;
     state.running = false;
@@ -335,7 +336,7 @@
         updateHud();
 
         if (state.misses > levelCfg.maxMisses) {
-          endLevel(false, `Too many missed cues (${state.misses} misses).`);
+          endLevel(false, `Too many missed cues (${state.misses} misses; max ${levelCfg.maxMisses}).`);
           return;
         }
       }
@@ -349,12 +350,12 @@
 
     const totalTargets = getTotalTargets(state.level);
     if (state.totalNotes >= totalTargets && state.notes.length === 0) {
-      const won = state.hits >= levelCfg.minHitsToClear;
+      const won = state.hits >= levelCfg.minHitsToClear && state.misses <= levelCfg.maxMisses;
       endLevel(
         won,
         won
           ? `Hit ${state.hits}/${totalTargets} targets in ${state.elapsedTime.toFixed(1)}s! Score: ${state.score}`
-          : `Satisfied only ${state.hits}/${totalTargets} targets. Both dual targets are required!`
+          : `Near win: ${state.hits}/${totalTargets} hits (need ${levelCfg.minHitsToClear} to clear).`
       );
     }
   }
