@@ -3,6 +3,7 @@
   const ctx = canvas.getContext("2d");
 
   const startBtn = document.getElementById("startBtn");
+  const retryBtn = document.getElementById("retryBtn");
   const overlay = document.getElementById("overlay");
   const overlayTitle = document.getElementById("overlayTitle");
   const overlayText = document.getElementById("overlayText");
@@ -267,6 +268,14 @@
     rafId = window.requestAnimationFrame(loop);
   }
 
+  function getCanvasPoint(clientX, clientY) {
+    const rect = canvas.getBoundingClientRect();
+    return {
+      x: ((clientX - rect.left) / rect.width) * canvas.width,
+      y: ((clientY - rect.top) / rect.height) * canvas.height
+    };
+  }
+
   function startGame() {
     ensureAudio();
     resetGame();
@@ -274,6 +283,22 @@
   }
 
   startBtn.addEventListener("click", startGame);
+  retryBtn.addEventListener("click", () => {
+    ensureAudio();
+    resetGame();
+    overlay.classList.add("hidden");
+  });
+
+  canvas.addEventListener("pointerdown", (event) => {
+    if (!state.running) return;
+    const pt = getCanvasPoint(event.clientX, event.clientY);
+    const lane = Math.max(0, Math.min(LANE_COUNT - 1, Math.floor(pt.x / LANE_WIDTH)));
+    if (lane !== state.playerLane) {
+      state.playerLane = lane;
+      state.targetLane = lane;
+      playTone(180 + lane * 40, 0.05, "sine", 0.06);
+    }
+  });
 
   window.addEventListener("keydown", (event) => {
     const key = event.key.toLowerCase();

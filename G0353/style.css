@@ -27,13 +27,16 @@ body {
 }
 
 .game-shell {
-  width: 100%;
-  max-width: 520px;
+  width: min(100%, calc((100vh - 150px) * 16 / 9));
+  max-width: 1000px;
   background: var(--panel);
   border: 1px solid var(--border);
   border-radius: 16px;
   padding: 16px;
   box-shadow: 0 20px 50px rgba(0, 0, 0, 0.45);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
 }
 
 .hud-bar {
@@ -41,7 +44,6 @@ body {
   justify-content: space-between;
   align-items: center;
   gap: 12px;
-  margin-bottom: 12px;
 }
 
 .title-group h1 {
@@ -92,9 +94,9 @@ body {
 #gameCanvas {
   display: block;
   width: 100%;
-  max-width: 480px;
   height: auto;
-  aspect-ratio: 3 / 4;
+  aspect-ratio: 16 / 9;
+  cursor: pointer;
 }
 
 .overlay {
@@ -157,12 +159,39 @@ body {
   transform: translateY(0);
 }
 
-.controls-hint {
-  margin-top: 12px;
+.controls-bar {
   display: flex;
   justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  min-height: 36px;
+}
+
+.controls-hint {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
   font-size: 0.8rem;
   color: var(--muted);
+}
+
+.retry-btn {
+  appearance: none;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 7px 14px;
+  font-size: 0.8rem;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  color: var(--text);
+  background: #1d2740;
+  cursor: pointer;
+  transition: filter 0.12s ease, transform 0.12s ease;
+}
+
+.retry-btn:hover {
+  filter: brightness(1.12);
+  transform: translateY(-1px);
 }
 
 kbd {
