@@ -3,6 +3,7 @@
   const ctx = canvas.getContext("2d");
 
   const startBtn = document.getElementById("startBtn");
+  const nextBtn = document.getElementById("nextBtn");
   const retryBtn = document.getElementById("retryBtn");
   const overlay = document.getElementById("overlay");
   const overlayTitle = document.getElementById("overlayTitle");
@@ -20,12 +21,38 @@
   const NOTE_SPEED = 290; // px per second
   const LANE_COLORS = ["#38bdf8", "#a855f7", "#22c55e", "#f59e0b"];
   const SCALE_FREQS = [261.63, 329.63, 392.0, 523.25]; // C4, E4, G4, C5
-  const LEVEL_1_PATTERN = [2, 1, 0, 2, 3, 2, 1, 0];
+  const LEVELS = {
+    1: {
+      bpm: 120,
+      noteSpeed: 290,
+      maxMisses: 3,
+      showHint: true,
+      cues: [[2], [1], [0], [2], [3], [2], [1], [0]],
+      obstacles: () => [
+        { lane: 1, x: 1 * LANE_WIDTH + LANE_WIDTH / 2, y: 260, vx: 0, active: true },
+        { lane: 2, x: 2 * LANE_WIDTH + LANE_WIDTH / 2, y: 120, vx: 0, active: false },
+        { lane: 0, x: 0 * LANE_WIDTH + LANE_WIDTH / 2, y: 60, vx: 0, active: false }
+      ]
+    },
+    2: {
+      bpm: 136,
+      noteSpeed: 340,
+      maxMisses: 3,
+      showHint: false,
+      cues: [[0, 2], [1, 3], [0, 3], [1, 2], [0, 2], [2, 3], [1, 3], [0, 1]],
+      obstacles: () => [
+        { lane: 1, x: 1 * LANE_WIDTH + LANE_WIDTH / 2, y: 210, vx: 130, active: true },
+        { lane: 2, x: 2 * LANE_WIDTH + LANE_WIDTH / 2, y: 310, vx: -150, active: true }
+      ]
+    }
+  };
 
-  function createLevel1Cues() {
-    return LEVEL_1_PATTERN.map((lane, index) => ({
-      time: (index + 1) * BEAT_SEC,
-      lane,
+  function createLevelCues(levelNum) {
+    const cfg = LEVELS[levelNum];
+    const beatSec = 60 / cfg.bpm;
+    return cfg.cues.map((lanes, index) => ({
+      time: (index + 1) * beatSec,
+      lanes,
       spawned: false
     }));
   }
@@ -53,6 +80,7 @@
   const heldKeys = new Set();
 
   const state = {
+    level: 1,
     running: false,
     paused: false,
     completed: false,
@@ -68,13 +96,9 @@
     beatTimer: 0,
     beatIndex: 0,
     notes: [],
-    cueQueue: createLevel1Cues(),
+    cueQueue: createLevelCues(1),
     lanePads: createInitialLanePads(),
-    obstacles: [
-      { lane: 1, y: 260, active: true },
-      { lane: 2, y: 120, active: false },
-      { lane: 0, y: 60, active: false }
-    ],
+    obstacles: LEVELS[1].obstacles(),
     firstHintCleared: false,
     feedbackText: "",
     feedbackColor: "#38bdf8",
@@ -133,24 +157,23 @@
     state.beatTimer = 0;
     state.beatIndex = 0;
     state.notes = [];
-    state.cueQueue = createLevel1Cues();
+    state.cueQueue = createLevelCues(state.level);
     state.lanePads = createInitialLanePads();
-    state.obstacles = [
-      { lane: 1, y: 260, active: true },
-      { lane: 2, y: 120, active: false },
-      { lane: 0, y: 60, active: false }
-    ];
-    state.firstHintCleared = false;
-    state.feedbackText = "GO!";
+    state.obstacles = LEVELS[state.level].obstacles();
+    state.firstHintCleared = !LEVELS[state.level].showHint;
+    state.feedbackText = state.level === 2 ? "LEVEL 2!" : "GO!";
     state.feedbackColor = "#38bdf8";
     state.feedbackTimer = 0.6;
     state.pulse = 1;
+    heldKeys.clear();
+    nextBtn.classList.add("hidden");
     updateHud();
   }
 
   function updateHud() {
     if (state.completed) return;
-    progressEl.textContent = `${state.hits}/${LEVEL_1_PATTERN.length}`;
+    const totalCues = LEVELS[state.level].cues.length;
+    progressEl.textContent = `${state.hits}/${totalCues}`;
     scoreEl.textContent = String(state.score);
     timeEl.textContent = `${state.elapsedTime.toFixed(1)}s`;
   }
@@ -159,21 +182,28 @@
     updateHud();
     state.completed = true;
     state.running = false;
-    overlayTitle.textContent = won ? "LEVEL 1 COMPLETE!" : "LEVEL 1 FAILED";
+    overlayTitle.textContent = won ? `LEVEL ${state.level} COMPLETE!` : `LEVEL ${state.level} FAILED`;
     overlayText.textContent = reason;
     startBtn.textContent = won ? "PLAY AGAIN" : "RETRY";
+    if (won && state.level === 1) {
+      nextBtn.classList.remove("hidden");
+    } else {
+      nextBtn.classList.add("hidden");
+    }
     overlay.classList.remove("hidden");
   }
 
-  function spawnNote(lane) {
-    state.notes.push({
-      lane,
-      y: -24,
-      hit: false,
-      missed: false
-    });
+  function spawnNote(lanes) {
+    for (const lane of lanes) {
+      state.notes.push({
+        lane,
+        y: -24,
+        hit: false,
+        missed: false
+      });
+    }
     state.pulse = 1;
-    playBeatCue(lane);
+    playBeatCue(lanes[0]);
   }
 
   function selectLane(lane) {
@@ -214,11 +244,25 @@
     state.elapsedTime += dt;
     updateHud();
 
-    // Queue timed changes once: spawn each Level 1 cue when elapsedTime reaches its time
+    // Queue timed changes once: spawn each cue when elapsedTime reaches its time
     for (const cue of state.cueQueue) {
       if (!cue.spawned && state.elapsedTime >= cue.time) {
         cue.spawned = true;
-        spawnNote(cue.lane);
+        spawnNote(cue.lanes);
+      }
+    }
+
+    // Update dynamic hazards in Level 2
+    for (const obs of state.obstacles) {
+      if (obs.active && obs.vx !== 0) {
+        obs.x += obs.vx * dt;
+        if (obs.x < 56) {
+          obs.x = 56;
+          obs.vx *= -1;
+        } else if (obs.x > canvas.width - 56) {
+          obs.x = canvas.width - 56;
+          obs.vx *= -1;
+        }
       }
     }
 
@@ -229,9 +273,10 @@
       bottom: HIT_Y + 18
     };
 
+    const noteSpeed = LEVELS[state.level].noteSpeed;
     for (let i = state.notes.length - 1; i >= 0; i -= 1) {
       const note = state.notes[i];
-      note.y += NOTE_SPEED * dt;
+      note.y += noteSpeed * dt;
 
       const cx = note.lane * LANE_WIDTH + LANE_WIDTH / 2;
       const noteBounds = {
@@ -282,8 +327,9 @@
       }
     }
 
-    if (state.totalNotes >= LEVEL_1_PATTERN.length && state.notes.length === 0) {
-      endLevel(true, `Hit ${state.hits}/${LEVEL_1_PATTERN.length} cues in ${state.elapsedTime.toFixed(1)}s! Score: ${state.score}`);
+    const totalCues = LEVELS[state.level].cues.length;
+    if (state.totalNotes >= totalCues && state.notes.length === 0) {
+      endLevel(true, `Hit ${state.hits}/${totalCues} cues in ${state.elapsedTime.toFixed(1)}s! Score: ${state.score}`);
     }
   }
 
@@ -358,9 +404,9 @@
       ctx.restore();
     }
 
-    // 2. Static obstacles (active step-1 obstacle vs inactive later hazards)
+    // 2. Static & dynamic obstacles
     for (const obs of state.obstacles) {
-      const ox = obs.lane * LANE_WIDTH + LANE_WIDTH / 2;
+      const ox = obs.x !== undefined ? obs.x : obs.lane * LANE_WIDTH + LANE_WIDTH / 2;
       ctx.save();
       if (!obs.active) {
         ctx.globalAlpha = 0.28;
@@ -449,6 +495,10 @@
   }
 
   startBtn.addEventListener("click", startGame);
+  nextBtn.addEventListener("click", () => {
+    state.level = 2;
+    startGame();
+  });
   retryBtn.addEventListener("click", () => {
     ensureAudio();
     resetGame();
