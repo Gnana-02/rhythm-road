@@ -41,8 +41,12 @@
     });
   }
 
+  const heldKeys = new Set();
+
   const state = {
     running: false,
+    paused: false,
+    elapsedTime: 0,
     playerLane: 1,
     targetLane: 1,
     playerX: 1 * LANE_WIDTH + LANE_WIDTH / 2,
@@ -103,6 +107,8 @@
 
   function resetGame() {
     state.running = true;
+    state.paused = false;
+    state.elapsedTime = 0;
     state.playerLane = 1;
     state.targetLane = 1;
     state.playerX = state.playerLane * LANE_WIDTH + LANE_WIDTH / 2;
@@ -179,8 +185,9 @@
       state.feedbackTimer = Math.max(0, state.feedbackTimer - dt);
     }
 
-    if (!state.running) return;
+    if (!state.running || state.paused) return;
 
+    state.elapsedTime += dt;
     state.beatTimer += dt;
     if (state.beatTimer >= BEAT_SEC) {
       state.beatTimer -= BEAT_SEC;
@@ -398,21 +405,42 @@
   });
 
   canvas.addEventListener("pointerdown", (event) => {
-    if (!state.running) return;
+    if (!state.running || state.paused) return;
     const pt = getCanvasPoint(event.clientX, event.clientY);
     const lane = Math.max(0, Math.min(LANE_COUNT - 1, Math.floor(pt.x / LANE_WIDTH)));
     selectLane(lane);
   });
 
   window.addEventListener("keydown", (event) => {
+    if (event.repeat) return;
     const key = event.key.toLowerCase();
+    heldKeys.add(key);
+
+    if (key === "p" && state.running) {
+      state.paused = !state.paused;
+      return;
+    }
+    if (key === "r" && state.running) {
+      resetGame();
+      return;
+    }
+    if (!state.running || state.paused) return;
+
     if (key === "arrowleft" || key === "a") {
       moveLane(-1);
     } else if (key === "arrowright" || key === "d") {
       moveLane(1);
-    } else if (key === "r" && state.running) {
-      resetGame();
+    } else if (key >= "1" && key <= "4") {
+      selectLane(Number(key) - 1);
     }
+  });
+
+  window.addEventListener("keyup", (event) => {
+    heldKeys.delete(event.key.toLowerCase());
+  });
+
+  window.addEventListener("blur", () => {
+    heldKeys.clear();
   });
 
   // Start the single requestAnimationFrame loop
