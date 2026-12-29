@@ -600,7 +600,12 @@
     overlay.classList.add("hidden");
   }
 
-  startBtn.addEventListener("click", startGame);
+  startBtn.addEventListener("click", () => {
+    if (state.completed && startBtn.textContent === "PLAY AGAIN") {
+      state.level = 1;
+    }
+    startGame();
+  });
   nextBtn.addEventListener("click", () => {
     state.level = 2;
     startGame();
