@@ -25,6 +25,22 @@
   let rafId = null;
   let lastTime = 0;
 
+  function createInitialLanePads() {
+    return Array.from({ length: LANE_COUNT }, (_, lane) => {
+      const x = lane * LANE_WIDTH + LANE_WIDTH / 2;
+      const y = HIT_Y;
+      const initialState = lane === 1 ? "selected" : "idle";
+      return {
+        id: `pad-${lane}`,
+        lane,
+        position: { x, y },
+        shape: { type: "roundRect", width: 88, height: 44, radius: 10 },
+        state: initialState,
+        resetValue: { lane, x, y, state: initialState }
+      };
+    });
+  }
+
   const state = {
     running: false,
     playerLane: 1,
@@ -37,6 +53,7 @@
     beatTimer: 0,
     beatIndex: 0,
     notes: [],
+    lanePads: createInitialLanePads(),
     obstacles: [
       { lane: 1, y: 260, active: true },
       { lane: 2, y: 120, active: false },
@@ -96,6 +113,7 @@
     state.beatTimer = 0;
     state.beatIndex = 0;
     state.notes = [];
+    state.lanePads = createInitialLanePads();
     state.obstacles = [
       { lane: 1, y: 260, active: true },
       { lane: 2, y: 120, active: false },
@@ -132,14 +150,23 @@
     playBeatCue(lane);
   }
 
+  function selectLane(lane) {
+    const clamped = Math.max(0, Math.min(LANE_COUNT - 1, lane));
+    if (clamped !== state.playerLane) {
+      state.playerLane = clamped;
+      state.targetLane = clamped;
+      for (const pad of state.lanePads) {
+        if (pad.state !== "completed") {
+          pad.state = pad.lane === clamped ? "selected" : "idle";
+        }
+      }
+      playTone(180 + clamped * 40, 0.05, "sine", 0.06);
+    }
+  }
+
   function moveLane(delta) {
     if (!state.running) return;
-    const next = Math.max(0, Math.min(LANE_COUNT - 1, state.playerLane + delta));
-    if (next !== state.playerLane) {
-      state.playerLane = next;
-      state.targetLane = next;
-      playTone(180 + next * 40, 0.05, "sine", 0.06);
-    }
+    selectLane(state.playerLane + delta);
   }
 
   function update(dt) {
@@ -173,6 +200,9 @@
           state.combo += 1;
           state.score += 100 + state.combo * 10;
           state.firstHintCleared = true;
+          if (state.lanePads[note.lane]) {
+            state.lanePads[note.lane].state = "completed";
+          }
           state.feedbackText = state.combo >= 5 ? `GREAT x${state.combo}` : "HIT!";
           state.feedbackColor = "#22c55e";
           state.feedbackTimer = 0.45;
@@ -239,6 +269,36 @@
     ctx.moveTo(0, HIT_Y);
     ctx.lineTo(canvas.width, HIT_Y);
     ctx.stroke();
+
+    // Interactive lane pads (idle, selected, completed)
+    for (const pad of state.lanePads) {
+      const { x, y } = pad.position;
+      const { width, height, radius } = pad.shape;
+      ctx.save();
+      if (pad.state === "completed") {
+        ctx.fillStyle = "rgba(34, 197, 94, 0.28)";
+        ctx.strokeStyle = "#22c55e";
+      } else if (pad.state === "selected") {
+        ctx.fillStyle = "rgba(56, 189, 248, 0.24)";
+        ctx.strokeStyle = "#38bdf8";
+      } else {
+        ctx.fillStyle = "rgba(15, 23, 42, 0.72)";
+        ctx.strokeStyle = "#334155";
+      }
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.roundRect(x - width / 2, y - height / 2, width, height, radius);
+      ctx.fill();
+      ctx.stroke();
+
+      if (pad.state === "completed") {
+        ctx.fillStyle = "#22c55e";
+        ctx.font = "bold 14px system-ui, sans-serif";
+        ctx.textAlign = "center";
+        ctx.fillText("✓", x + width / 2 - 12, y - height / 2 + 16);
+      }
+      ctx.restore();
+    }
 
     // 2. Static obstacles (active step-1 obstacle vs inactive later hazards)
     for (const obs of state.obstacles) {
@@ -341,11 +401,7 @@
     if (!state.running) return;
     const pt = getCanvasPoint(event.clientX, event.clientY);
     const lane = Math.max(0, Math.min(LANE_COUNT - 1, Math.floor(pt.x / LANE_WIDTH)));
-    if (lane !== state.playerLane) {
-      state.playerLane = lane;
-      state.targetLane = lane;
-      playTone(180 + lane * 40, 0.05, "sine", 0.06);
-    }
+    selectLane(lane);
   });
 
   window.addEventListener("keydown", (event) => {
