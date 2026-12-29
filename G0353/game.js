@@ -20,6 +20,15 @@
   const NOTE_SPEED = 290; // px per second
   const LANE_COLORS = ["#38bdf8", "#a855f7", "#22c55e", "#f59e0b"];
   const SCALE_FREQS = [261.63, 329.63, 392.0, 523.25]; // C4, E4, G4, C5
+  const LEVEL_1_PATTERN = [2, 1, 0, 2, 3, 2, 1, 0];
+
+  function createLevel1Cues() {
+    return LEVEL_1_PATTERN.map((lane, index) => ({
+      time: (index + 1) * BEAT_SEC,
+      lane,
+      spawned: false
+    }));
+  }
 
   let audioCtx = null;
   let rafId = null;
@@ -57,6 +66,7 @@
     beatTimer: 0,
     beatIndex: 0,
     notes: [],
+    cueQueue: createLevel1Cues(),
     lanePads: createInitialLanePads(),
     obstacles: [
       { lane: 1, y: 260, active: true },
@@ -119,6 +129,7 @@
     state.beatTimer = 0;
     state.beatIndex = 0;
     state.notes = [];
+    state.cueQueue = createLevel1Cues();
     state.lanePads = createInitialLanePads();
     state.obstacles = [
       { lane: 1, y: 260, active: true },
@@ -140,12 +151,7 @@
     accuracyEl.textContent = `${acc}%`;
   }
 
-  function spawnNote() {
-    // Pick a lane that encourages rhythmic switching
-    const pattern = [0, 1, 2, 3, 2, 1, 0, 2, 1, 3, 2, 0];
-    const lane = pattern[state.beatIndex % pattern.length];
-    state.beatIndex += 1;
-
+  function spawnNote(lane) {
     state.notes.push({
       lane,
       y: -24,
@@ -188,10 +194,13 @@
     if (!state.running || state.paused) return;
 
     state.elapsedTime += dt;
-    state.beatTimer += dt;
-    if (state.beatTimer >= BEAT_SEC) {
-      state.beatTimer -= BEAT_SEC;
-      spawnNote();
+
+    // Queue timed changes once: spawn each Level 1 cue when elapsedTime reaches its time
+    for (const cue of state.cueQueue) {
+      if (!cue.spawned && state.elapsedTime >= cue.time) {
+        cue.spawned = true;
+        spawnNote(cue.lane);
+      }
     }
 
     for (let i = state.notes.length - 1; i >= 0; i -= 1) {
