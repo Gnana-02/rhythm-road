@@ -37,6 +37,12 @@
     beatTimer: 0,
     beatIndex: 0,
     notes: [],
+    obstacles: [
+      { lane: 1, y: 260, active: true },
+      { lane: 2, y: 120, active: false },
+      { lane: 0, y: 60, active: false }
+    ],
+    firstHintCleared: false,
     feedbackText: "",
     feedbackColor: "#38bdf8",
     feedbackTimer: 0,
@@ -90,6 +96,12 @@
     state.beatTimer = 0;
     state.beatIndex = 0;
     state.notes = [];
+    state.obstacles = [
+      { lane: 1, y: 260, active: true },
+      { lane: 2, y: 120, active: false },
+      { lane: 0, y: 60, active: false }
+    ];
+    state.firstHintCleared = false;
     state.feedbackText = "GO!";
     state.feedbackColor = "#38bdf8";
     state.feedbackTimer = 0.6;
@@ -160,6 +172,7 @@
           state.totalNotes += 1;
           state.combo += 1;
           state.score += 100 + state.combo * 10;
+          state.firstHintCleared = true;
           state.feedbackText = state.combo >= 5 ? `GREAT x${state.combo}` : "HIT!";
           state.feedbackColor = "#22c55e";
           state.feedbackTimer = 0.45;
@@ -189,21 +202,27 @@
   function draw() {
     ctx.clearRect(0, 0, canvas.width, canvas.height);
 
-    // Background road lanes
+    // 1. Low-contrast background sky/horizon & road lanes
+    const bgGrad = ctx.createLinearGradient(0, 0, 0, canvas.height);
+    bgGrad.addColorStop(0, "#050811");
+    bgGrad.addColorStop(1, "#0b1224");
+    ctx.fillStyle = bgGrad;
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+
     for (let i = 0; i < LANE_COUNT; i += 1) {
       const x = i * LANE_WIDTH;
-      ctx.fillStyle = i % 2 === 0 ? "#0a1020" : "#0d1529";
+      ctx.fillStyle = i % 2 === 0 ? "rgba(15, 23, 42, 0.55)" : "rgba(20, 30, 54, 0.55)";
       ctx.fillRect(x, 0, LANE_WIDTH, canvas.height);
 
       // Highlight active player lane
       if (i === state.playerLane) {
-        ctx.fillStyle = "rgba(56, 189, 248, 0.08)";
+        ctx.fillStyle = "rgba(56, 189, 248, 0.09)";
         ctx.fillRect(x, 0, LANE_WIDTH, canvas.height);
       }
 
-      // Lane dividers
+      // Muted lane dividers
       if (i > 0) {
-        ctx.strokeStyle = "rgba(143, 163, 200, 0.18)";
+        ctx.strokeStyle = "rgba(143, 163, 200, 0.16)";
         ctx.lineWidth = 2;
         ctx.beginPath();
         ctx.moveTo(x, 0);
@@ -221,13 +240,31 @@
     ctx.lineTo(canvas.width, HIT_Y);
     ctx.stroke();
 
-    // Notes
+    // 2. Static obstacles (active step-1 obstacle vs inactive later hazards)
+    for (const obs of state.obstacles) {
+      const ox = obs.lane * LANE_WIDTH + LANE_WIDTH / 2;
+      ctx.save();
+      if (!obs.active) {
+        ctx.globalAlpha = 0.28;
+        ctx.setLineDash([6, 4]);
+      }
+      ctx.fillStyle = obs.active ? "#ef4444" : "#64748b";
+      ctx.beginPath();
+      ctx.roundRect(ox - 46, obs.y - 16, 92, 32, 6);
+      ctx.fill();
+      ctx.strokeStyle = obs.active ? "#fbbf24" : "#94a3b8";
+      ctx.lineWidth = 2;
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // 3. High-contrast musical cue notes
     for (const note of state.notes) {
       const cx = note.lane * LANE_WIDTH + LANE_WIDTH / 2;
       const color = LANE_COLORS[note.lane];
       ctx.fillStyle = color;
       ctx.beginPath();
-      ctx.roundRect(cx - 28, note.y - 14, 56, 28, 8);
+      ctx.roundRect(cx - 32, note.y - 14, 64, 28, 8);
       ctx.fill();
 
       ctx.strokeStyle = "#ffffff";
@@ -235,7 +272,7 @@
       ctx.stroke();
     }
 
-    // Player marker
+    // 4. High-contrast player marker
     const px = state.playerX;
     ctx.fillStyle = "#eef3ff";
     ctx.beginPath();
@@ -245,6 +282,17 @@
     ctx.closePath();
     ctx.fill();
 
+    // 5. Short hint for first interaction (removed after success)
+    if (state.running && !state.firstHintCleared) {
+      const hintX = 2 * LANE_WIDTH + LANE_WIDTH / 2;
+      ctx.save();
+      ctx.fillStyle = "#fbbf24";
+      ctx.font = "bold 16px system-ui, sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText("SWITCH LANE (D / →)", hintX, HIT_Y - 46);
+      ctx.restore();
+    }
+
     // Feedback text
     if (state.feedbackTimer > 0 && state.feedbackText) {
       ctx.save();
@@ -252,7 +300,7 @@
       ctx.fillStyle = state.feedbackColor;
       ctx.font = "bold 24px system-ui, sans-serif";
       ctx.textAlign = "center";
-      ctx.fillText(state.feedbackText, canvas.width / 2, HIT_Y - 56);
+      ctx.fillText(state.feedbackText, canvas.width / 2, HIT_Y - 76);
       ctx.restore();
     }
   }
