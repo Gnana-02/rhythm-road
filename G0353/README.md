@@ -27,3 +27,16 @@ Single-screen 2D HTML5 Canvas rhythm game where you switch lanes in time with mu
 | **Sprite Bounds & Near Miss** | Passed (Node bounds check) | `validOverlap: true`, `nearMissOverlap: false`; double credit prevented by `!note.hit && !note.missed`. |
 | **Boundary Cases & Three Restarts** | Verified by code inspection | `selectLane` clamps `0..3` and triggers `invalidCueTimer` on out-of-bounds; `resetGame()` clears `notes`, `cueQueue`, `heldKeys`, and timers on each restart; single `requestAnimationFrame(loop)` at init. |
 | **Live Browser Playthrough (L1 → L2, Mute, 3 Restarts)** | **Unrun** (Chrome DevTools unavailable) | `DevToolsActivePort` not found in environment; run locally via `python -m http.server 8053 --directory G0353` to verify audio & live canvas rendering. |
+
+## Release Documentation (Step 20)
+
+### Winning Steps
+- **Level 1**: Click **START GAME**, switch lanes (`A`/`D`, `←`/`→`, `1`–`4`, or click lane) to avoid the static obstacle in lane 1 and hit at least `5/8` musical cues (with `<= 3` misses) in `[2, 1, 0, 2, 3, 2, 1, 0]`. Click **NEXT LEVEL** on completion.
+- **Level 2**: Switch between dual simultaneous target lanes while avoiding dynamic horizontal hazards; hit at least `14/16` targets (with `<= 4` misses) to complete Level 2.
+
+### AI Assistance & Team Changes
+- **AI Assistance**: Built iteratively across Steps 01–20 with AI assistance for HTML5 Canvas layout, Web Audio API cue synthesis, state/HUD management, Level 1 & Level 2 mechanics, and regression documentation.
+- **Static Release**: Uses relative paths (`style.css`, `game.js`) with zero external dependencies and no debug overlays.
+
+### Open Issues
+- Live browser playthrough and audio verification remain **Unrun** in this environment because Chrome DevTools remote debugging (`DevToolsActivePort`) was unavailable.
