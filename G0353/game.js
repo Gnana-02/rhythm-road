@@ -63,6 +63,7 @@
     score: 0,
     combo: 0,
     hits: 0,
+    misses: 0,
     totalNotes: 0,
     beatTimer: 0,
     beatIndex: 0,
@@ -127,6 +128,7 @@
     state.score = 0;
     state.combo = 0;
     state.hits = 0;
+    state.misses = 0;
     state.totalNotes = 0;
     state.beatTimer = 0;
     state.beatIndex = 0;
@@ -151,6 +153,16 @@
     progressEl.textContent = `${state.hits}/${LEVEL_1_PATTERN.length}`;
     scoreEl.textContent = String(state.score);
     timeEl.textContent = `${state.elapsedTime.toFixed(1)}s`;
+  }
+
+  function endLevel(won, reason) {
+    updateHud();
+    state.completed = true;
+    state.running = false;
+    overlayTitle.textContent = won ? "LEVEL 1 COMPLETE!" : "LEVEL 1 FAILED";
+    overlayText.textContent = reason;
+    startBtn.textContent = won ? "PLAY AGAIN" : "RETRY";
+    overlay.classList.remove("hidden");
   }
 
   function spawnNote(lane) {
@@ -249,12 +261,18 @@
 
       if (!note.hit && !note.missed && note.y > HIT_Y + 34) {
         note.missed = true;
+        state.misses += 1;
         state.totalNotes += 1;
         state.combo = 0;
         state.feedbackText = "MISS";
         state.feedbackColor = "#ef4444";
         state.feedbackTimer = 0.45;
         updateHud();
+
+        if (state.misses > 3) {
+          endLevel(false, `Too many missed cues (${state.misses} misses).`);
+          return;
+        }
       }
 
       if (note.y > canvas.height + 40 || note.hit) {
@@ -265,8 +283,7 @@
     }
 
     if (state.totalNotes >= LEVEL_1_PATTERN.length && state.notes.length === 0) {
-      updateHud();
-      state.completed = true;
+      endLevel(true, `Hit ${state.hits}/${LEVEL_1_PATTERN.length} cues in ${state.elapsedTime.toFixed(1)}s! Score: ${state.score}`);
     }
   }
 
@@ -454,8 +471,10 @@
       state.paused = !state.paused;
       return;
     }
-    if (key === "r" && state.running) {
+    if (key === "r" && (state.running || state.completed)) {
+      ensureAudio();
       resetGame();
+      overlay.classList.add("hidden");
       return;
     }
     if (!state.running || state.paused) return;
