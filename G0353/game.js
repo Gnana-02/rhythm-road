@@ -181,6 +181,10 @@
     selectLane(state.playerLane + delta);
   }
 
+  function boundsOverlap(a, b) {
+    return a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
+  }
+
   function update(dt) {
     // Smoothly glide player X toward target lane center
     const targetX = state.targetLane * LANE_WIDTH + LANE_WIDTH / 2;
@@ -203,13 +207,27 @@
       }
     }
 
+    const playerBounds = {
+      left: state.playerX - 24,
+      right: state.playerX + 24,
+      top: HIT_Y - 22,
+      bottom: HIT_Y + 18
+    };
+
     for (let i = state.notes.length - 1; i >= 0; i -= 1) {
       const note = state.notes[i];
       note.y += NOTE_SPEED * dt;
 
-      // Check hit when note crosses the hit zone
-      if (!note.hit && !note.missed && Math.abs(note.y - HIT_Y) <= 26) {
-        if (note.lane === state.playerLane) {
+      const cx = note.lane * LANE_WIDTH + LANE_WIDTH / 2;
+      const noteBounds = {
+        left: cx - 32,
+        right: cx + 32,
+        top: note.y - 14,
+        bottom: note.y + 14
+      };
+
+      // Sprite bounds contact + exact state check (prevents double credit)
+      if (!note.hit && !note.missed && note.lane === state.playerLane && boundsOverlap(noteBounds, playerBounds)) {
           note.hit = true;
           state.hits += 1;
           state.totalNotes += 1;
@@ -224,7 +242,6 @@
           state.feedbackTimer = 0.45;
           playTone(SCALE_FREQS[note.lane] * 1.5, 0.1, "sine", 0.12);
           updateHud();
-        }
       }
 
       if (!note.hit && !note.missed && note.y > HIT_Y + 34) {
