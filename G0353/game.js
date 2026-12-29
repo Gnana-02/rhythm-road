@@ -26,9 +26,11 @@
       bpm: 120,
       noteSpeed: 290,
       maxMisses: 3,
+      minHitsToClear: 5,
       showHint: true,
       precisionWindowPx: 26,
       enforceDynamicHazards: false,
+      hazardBlockRadius: 0,
       cues: [[2], [1], [0], [2], [3], [2], [1], [0]],
       obstacles: () => [
         { lane: 1, x: 1 * LANE_WIDTH + LANE_WIDTH / 2, y: 260, vx: 0, active: true },
@@ -39,10 +41,12 @@
     2: {
       bpm: 136,
       noteSpeed: 340,
-      maxMisses: 3,
+      maxMisses: 4,
+      minHitsToClear: 14,
       showHint: false,
-      precisionWindowPx: 14,
+      precisionWindowPx: 16,
       enforceDynamicHazards: true,
+      hazardBlockRadius: 52,
       cues: [[0, 2], [1, 3], [0, 3], [1, 2], [0, 2], [2, 3], [1, 3], [0, 1]],
       obstacles: () => [
         { lane: 1, x: 1 * LANE_WIDTH + LANE_WIDTH / 2, y: 210, vx: 130, active: true },
@@ -299,7 +303,7 @@
       };
 
       const hazardBlockingLane = levelCfg.enforceDynamicHazards && state.obstacles.some(
-        (obs) => obs.active && Math.abs((obs.x ?? 0) - state.playerX) < 56
+        (obs) => obs.active && Math.abs((obs.x ?? 0) - state.playerX) < levelCfg.hazardBlockRadius
       );
 
       // Sprite bounds contact + exact state check (prevents double credit)
@@ -330,7 +334,7 @@
         state.feedbackTimer = 0.45;
         updateHud();
 
-        if (state.misses > 3) {
+        if (state.misses > levelCfg.maxMisses) {
           endLevel(false, `Too many missed cues (${state.misses} misses).`);
           return;
         }
@@ -345,8 +349,7 @@
 
     const totalTargets = getTotalTargets(state.level);
     if (state.totalNotes >= totalTargets && state.notes.length === 0) {
-      const minHitsToClear = state.level === 2 ? totalTargets - 2 : 5;
-      const won = state.hits >= minHitsToClear;
+      const won = state.hits >= levelCfg.minHitsToClear;
       endLevel(
         won,
         won
